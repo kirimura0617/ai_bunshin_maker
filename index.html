@@ -62,7 +62,7 @@
   .question h2 { font-size: 1.1rem; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
   .badge { background: var(--ink); color: #fff; font-size: .8rem; padding: 2px 12px; border-radius: 99px; flex: none; }
   .question.done .badge { background: var(--mint); color: var(--ink); }
-  .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
   .choice {
     min-height: 56px; padding: 12px 16px; text-align: left;
     background: #fffdf8; border: 2px solid var(--line); border-radius: 14px;
@@ -73,6 +73,14 @@
   .choice:hover { border-color: var(--accent); transform: translateY(-2px); }
   .choice[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: bold; box-shadow: 0 4px 0 var(--accent); }
   .choice[aria-pressed="true"]::before { border-color: var(--accent); background: var(--accent) radial-gradient(circle, #fff 35%, transparent 38%); }
+
+  .choice .em { font-size: 1.3rem; flex: none; }
+  .choice .tx { display: flex; flex-direction: column; line-height: 1.35; }
+  .choice .sub { font-size: .74rem; color: var(--muted); font-weight: normal; }
+  .other-wrap { margin-top: 14px; display: none; }
+  .other-wrap.show { display: block; }
+  .other-wrap input { width: 100%; padding: 14px 16px; font: inherit; border: 2px solid var(--accent); border-radius: 14px; background: #fff; color: var(--ink); }
+  .other-wrap label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 6px; }
 
   /* ===== 右:プロンプト ===== */
   .prompt-panel { position: sticky; top: 16px; display: flex; flex-direction: column; height: calc(100vh - 32px); max-height: 760px; min-height: 420px; background: var(--editor-bg); border-radius: var(--radius); overflow: hidden; box-shadow: 0 10px 30px rgba(31,34,51,.25); }
@@ -109,7 +117,7 @@
     header, .layout { padding-left: 16px; padding-right: 16px; }
     .layout { grid-template-columns: 1fr; }
     .prompt-panel { position: static; height: 520px; }
-    .choices { grid-template-columns: 1fr 1fr; }
+    .choices { grid-template-columns: 1fr; }
   }
   @media (max-width: 480px) { .choices { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -150,88 +158,140 @@
 <script>
 /* =====================================================
    1. データ定義(ここを書き換えれば質問・文章を変更できます)
-   - label  : ボタンに表示する文字
-   - prompt : 選ばれたときにプロンプトへ追加する文章
    ===================================================== */
 
 // ベースプロンプト(回答に関係なく常に表示される部分)。1要素=1行
 const BASE_PROMPT = [
   "入力された特徴をもとに、その人を象徴するオリジナルキャラクターをデザインしてください。",
   "親しみやすく、個性的で、見た人が思わず興味を持つようなキャラクターにしてください。",
+  "モチーフに選ばれた動物の特徴を持つ、親しみやすいオリジナルキャラクターを描いてください。",
+  "動物らしい姿を基本とし、表情や服装、小物、ポーズで個性を表現してください。",
+  "人間への擬人化は、別途指定された場合のみ行ってください。",
+  "キャラクターは必ず1体だけ、画面の中央に主役として大きく描いてください。",
+  "複数の特徴は、1体のキャラクターの中にまとめて表現してください。特徴ごとに場面やキャラクターを分けたり、同じ動物を複数描いたりしないでください。",
+  "背景や小物として、ほかの人物や動物、キャラクターの分身を描かないでください。",
   "選択された特徴を動物のモチーフ、表情、服装、小物、ポーズなどに反映してください。",
   "高品質なキャラクターイラストを1枚生成してください。",
   "文字や説明文は画像に含めないでください。"
 ];
 
-// 質問と選択肢
+// 選択肢の書き方: c(絵文字, 表示名, ボタン下の補足, プロンプトに入る反映文)
+const c = (icon, label, hint, reflect) => ({ icon, label, hint, reflect });
+
+/* 質問
+   lead      : 選択肢が選ばれたときの書き出し({label}が表示名に置き換わる)
+   otherLead : 「その他」の自由入力用の書き出し({text}が入力内容に置き換わる)
+   otherReflect : 自由入力のあとに続く文章
+   otherLabel / otherPlaceholder : 「その他」ボタン名と入力欄のヒント */
 const QUESTIONS = [
   {
-    id: "action",
-    title: "あなたの行動スタイルは？",
+    id: "action", title: "あなたの行動スタイルは？",
+    lead: "行動スタイルは「{label}」です。",
+    otherLead: "行動スタイルは「{text}」です。",
+    otherReflect: "この特徴が表情やポーズ、服装、小物に表れるようにしてください。",
+    otherLabel: "その他（自由入力）", otherHint: "自分で指定", otherPlaceholder: "例：とにかく走りながら考える",
     choices: [
-      { label: "まずは調べてから動く",   prompt: "行動スタイルは「調べてから動く慎重派」です。虫眼鏡や手帳を持たせ、観察力のある知的で落ち着いた表情とポーズにしてください。" },
-      { label: "とりあえず試してみる",   prompt: "行動スタイルは「まず試してみるチャレンジャー」です。前のめりに駆け出すような元気なポーズと、好奇心いっぱいの笑顔にしてください。" },
-      { label: "じっくり考えてから動く", prompt: "行動スタイルは「じっくり考える思慮深いタイプ」です。腕を組む、あごに手を当てるなど考え込むポーズにして、穏やかで深みのある表情にしてください。" },
-      { label: "ひらめきで動く",         prompt: "行動スタイルは「ひらめきで動く直感派」です。頭上に電球や星のきらめきを添え、はっと思いついた瞬間の明るい表情とダイナミックなポーズにしてください。" }
+      c("🔍","まずは調べてから動く","虫眼鏡・資料・調査","虫眼鏡や資料を持たせ、調査中のような知的で慎重な雰囲気にしてください。"),
+      c("🚀","とりあえず試してみる","挑戦・実験・行動","挑戦と実験の雰囲気で、前に踏み出す元気なポーズと好奇心いっぱいの表情にしてください。"),
+      c("🤔","じっくり考えてから動く","思索・計画・落ち着き","思索にふける落ち着いたポーズと穏やかな表情にして、考え事を連想させる小物を添えてください。"),
+      c("💡","ひらめきで動く","アイデア・発想・創造","アイデアが浮かんだ瞬間の明るい表情にして、電球やきらめきなど発想を連想させる要素を加えてください。"),
+      c("🤝","誰かと相談しながら進める","仲間・協力・対話","仲間と協力するイメージで、話しかけるような開かれた表情と、対話を連想させる小物を添えてください。"),
+      c("🗺️","計画を立てて順番に進める","地図・手帳・道具","地図や手帳、道具を持たせ、順序立てて進む几帳面な雰囲気にしてください。"),
+      c("🎯","目標を決めて一直線に進む","目的地・冒険・集中","目的地を見据える真剣で集中した表情と、一直線に進む冒険者のようなポーズにしてください。"),
+      c("🔄","やりながら少しずつ改善する","試行錯誤・工夫","試行錯誤や工夫を感じさせる、手を動かして調整している様子や小物を取り入れてください。"),
+      c("👀","まずは周りを観察する","観察・状況把握","周りをよく見渡す大きな目と、状況を把握しようとする注意深いポーズにしてください。"),
+      c("🌊","状況に合わせて柔軟に動く","臨機応変・変化への対応","臨機応変さが伝わるしなやかなポーズと、変化に対応できそうな動きやすい服装や小物にしてください。")
     ]
   },
   {
-    id: "time",
-    title: "好きな時間は？",
+    id: "time", title: "好きな時間は？",
+    lead: "好きな時間は「{label}」です。",
+    otherLead: "好きな時間は「{text}」です。",
+    otherReflect: "その時間の雰囲気が、表情やポーズ、小物、背景の空気感に表れるようにしてください。",
+    otherLabel: "その他（自由入力）", otherHint: "好きな時間を自由に指定", otherPlaceholder: "例：朝の散歩をしているとき",
     choices: [
-      { label: "何かを作っているとき",   prompt: "好きな時間は「ものづくりの時間」なので、工具やペン、絵の具などの道具を身につけ、作業中のような楽しげな雰囲気にしてください。" },
-      { label: "新しいことを知ったとき", prompt: "好きな時間は「新しい発見の瞬間」なので、目を輝かせ、本やタブレットなど知識を連想させる小物を持たせてください。" },
-      { label: "誰かと話しているとき",   prompt: "好きな時間は「誰かとの会話」なので、話しかけるような開いた表情とジェスチャーにして、吹き出し型のアクセサリーなど会話を連想させる要素を加えてください。" },
-      { label: "一人で集中しているとき", prompt: "好きな時間は「一人で集中する時間」なので、ヘッドホンやマグカップなど没頭を連想させる小物を添え、静かで集中した表情にしてください。" }
+      c("🛠️","何かを作っているとき","工作・道具・アトリエ","工作の道具やアトリエを連想させる小物を持たせ、ものづくりを楽しむ様子にしてください。"),
+      c("📚","新しいことを知ったとき","本・虫眼鏡・発見","本や虫眼鏡を持たせ、発見に目を輝かせる表情にしてください。"),
+      c("💬","誰かと話しているとき","仲間・にぎやかな場所","仲間とにぎやかに過ごす雰囲気で、話しかけるような明るい表情にしてください。"),
+      c("🔍","一人で集中しているとき","作業机・静かな空間","静かな作業机を連想させる落ち着いた雰囲気で、没頭した表情にしてください。"),
+      c("🌿","のんびり過ごしているとき","お昼寝・くつろぐ姿","くつろいだ姿勢と、リラックスした穏やかな表情にしてください。クッションなどの小物は添えてよいですが、別の場面は描かないでください。"),
+      c("🗺️","知らない場所を探検しているとき","地図・冒険・旅","地図やリュックなど旅を連想させる小物を持たせ、冒険にわくわくする表情にしてください。"),
+      c("🎵","音楽を楽しんでいるとき","楽器・音符・ダンス","楽器や音符を取り入れ、リズムに乗って楽しそうに踊る、または演奏するポーズにしてください。"),
+      c("🎮","ゲームや遊びに夢中なとき","おもちゃ・ゲーム","おもちゃやゲームを連想させる小物を持たせ、夢中で遊ぶ表情にしてください。"),
+      c("🤝","誰かの役に立てたとき","お手伝い・協力","誰かを手伝う協力的なポーズと、うれしそうで満足げな表情にしてください。"),
+      c("🎉","何かを達成したとき","ゴール・お祝い","ゴールを迎えたお祝いの雰囲気で、両手を上げて喜ぶポーズにしてください。"),
+      c("🍰","おいしいものを食べているとき","食べ物・カフェ","おいしそうな食べ物やカフェを連想させる小物を持たせ、幸せそうな表情にしてください。"),
+      c("🌸","自然や景色を眺めているとき","森・海・花畑","森や海、花畑などの景色を背景の雰囲気に取り入れ、穏やかに眺める様子にしてください。")
     ]
   },
   {
-    id: "animal",
-    title: "自分に近い動物は？",
+    id: "animal", title: "自分に近い動物は？",
+    lead: "モチーフの動物は{label}です。",
+    otherLead: "モチーフの動物は「{text}」です。",
+    otherReflect: "その動物らしい特徴（耳、しっぽ、体つきなど）を持つ、動物の姿のキャラクターにしてください。",
+    otherLabel: "その他", otherHint: "好きな動物を入力", otherPlaceholder: "例：カワウソ、ハリネズミ",
     choices: [
-      { label: "猫",       prompt: "モチーフの動物は猫です。しなやかさとマイペースな魅力が伝わる、猫耳としっぽを持つキャラクターにしてください。" },
-      { label: "犬",       prompt: "モチーフの動物は犬です。誠実さと人懐っこさが伝わる、垂れ耳やふさふさのしっぽを持つキャラクターにしてください。" },
-      { label: "ラッコ",   prompt: "モチーフの動物はラッコです。丸いフォルムとやさしい雰囲気で、手に小さな貝や石を持つキャラクターにしてください。" },
-      { label: "フクロウ", prompt: "モチーフの動物はフクロウです。知的で頼れる印象を出すため、大きな丸い目と羽根の腕を持つキャラクターにしてください。" },
-      { label: "キツネ",   prompt: "モチーフの動物はキツネです。賢さと少しのいたずら心が伝わる、とがった耳とふわふわの大きなしっぽを持つキャラクターにしてください。" },
-      { label: "その他",   prompt: "モチーフの動物は特に指定しません。他の特徴に合う動物や、ロボット、架空の生き物など自由なモチーフで考えてください。" }
+      c("🦦","ラッコ","好奇心旺盛・遊び好き","好奇心旺盛で遊び好きな性格が伝わる、丸いフォルムのラッコの姿のキャラクターにしてください。"),
+      c("🐱","猫","マイペース・しなやか","マイペースでしなやかな魅力が伝わる、猫耳としっぽを持つ猫の姿のキャラクターにしてください。"),
+      c("🐶","犬","親しみやすい・元気","親しみやすく元気な性格が伝わる、垂れ耳やしっぽを持つ犬の姿のキャラクターにしてください。"),
+      c("🦉","フクロウ","知的・観察好き","知的で観察好きな印象が伝わる、大きな丸い目と羽を持つフクロウの姿のキャラクターにしてください。"),
+      c("🐰","ウサギ","軽やか・好奇心旺盛","軽やかで好奇心旺盛な雰囲気が伝わる、長い耳を持つウサギの姿のキャラクターにしてください。"),
+      c("🦊","キツネ","機転が利く・冒険好き","機転が利く冒険好きな雰囲気が伝わる、とがった耳とふわふわのしっぽを持つキツネの姿のキャラクターにしてください。"),
+      c("🐻","クマ","おおらか・頼もしい","おおらかで頼もしい印象が伝わる、どっしりした体つきのクマの姿のキャラクターにしてください。"),
+      c("🐧","ペンギン","協調的・愛嬌がある","協調的で愛嬌のある雰囲気が伝わる、ころんとした体つきのペンギンの姿のキャラクターにしてください。"),
+      c("🐼","パンダ","のんびり・穏やか","のんびり穏やかな雰囲気が伝わる、丸い体と白黒の模様を持つパンダの姿のキャラクターにしてください。"),
+      c("🐙","タコ","器用・自由自在","器用で自由自在な印象が伝わる、やわらかい足を活かしたタコの姿のキャラクターにしてください。")
     ]
   },
   {
-    id: "work",
-    title: "自分の仕事スタイルは？",
+    id: "work", title: "あなたが好きな仕事の進め方は？",
+    lead: "好きな仕事の進め方は「{label}」です。",
+    otherLead: "好きな仕事の進め方は「{text}」です。",
+    otherReflect: "その進め方が、服装や小物、ポーズ、表情に表れるようにしてください。",
+    otherLabel: "その他（自由入力）", otherHint: "好きなスタイルを指定", otherPlaceholder: "例：チームで盛り上がりながら進める",
     choices: [
-      { label: "コツコツ積み上げる",       prompt: "仕事スタイルは「コツコツ積み上げる努力家」です。きちんと整った服装にして、積み木やノートなど積み重ねを連想させる小物を添えてください。" },
-      { label: "効率よく進める",           prompt: "仕事スタイルは「効率よく進めるスマートなタイプ」です。すっきりした機能的な服装にして、時計やチェックリストなどの小物を取り入れてください。" },
-      { label: "アイデアを出す",           prompt: "仕事スタイルは「アイデアを出すクリエイター」です。カラフルで遊び心のある服装にして、付箋やスケッチブックなど発想を連想させる小物を持たせてください。" },
-      { label: "周りを巻き込む",           prompt: "仕事スタイルは「周りを巻き込むムードメーカー」です。手を広げて人を呼び込むようなポーズにして、旗やメガホンなど仲間を集める小物を添えてください。" },
-      { label: "状況に応じて柔軟に動く",   prompt: "仕事スタイルは「状況に応じて柔軟に動くオールラウンダー」です。動きやすい服装にして、多機能なバッグやマルチツールなど変化に対応できる小物を取り入れてください。" }
+      c("🧱","コツコツ積み上げる","丁寧な作業・積み重ね","丁寧な作業と積み重ねを感じさせる小物（積み木やノートなど）を添えてください。"),
+      c("⚡","効率よく進める","便利な道具・工夫","便利な道具や工夫を感じさせる、すっきり機能的な小物を取り入れてください。"),
+      c("💡","アイデアを出す","発明・ひらめき","発明やひらめきを連想させる小物と、遊び心のあるカラフルな雰囲気にしてください。"),
+      c("🤝","周りを巻き込む","仲間・チームワーク","仲間やチームワークを連想させる、周りを呼び込むようなポーズや旗などの小物を取り入れてください。"),
+      c("🌊","状況に応じて柔軟に動く","変化への対応","変化への対応力が伝わる、動きやすい装いと多機能な小物にしてください。"),
+      c("🔎","細かいところまでこだわる","精密な作業・職人","精密な作業をする職人のような雰囲気で、細かな道具と真剣なまなざしにしてください。"),
+      c("🧩","複雑なことを整理する","パズル・設計図","パズルや設計図を連想させる小物を持たせ、頭の中を整理している賢い雰囲気にしてください。"),
+      c("🛠️","困りごとを解決する","修理・問題解決","修理道具や工具を持たせ、困りごとを頼もしく解決する雰囲気にしてください。"),
+      c("🌱","人をサポートする","お手伝い・育成","誰かを支え育てるイメージで、やさしく手を差し伸べるポーズと、植物などの小物を添えてください。"),
+      c("🚩","最後までやり遂げる","ゴール・達成","ゴールを目指してやり抜く力強い表情と、達成を連想させる小物を取り入れてください。")
     ]
   }
 ];
 
 /* =====================================================
    2. 状態管理(選択結果はここだけで持つ)
-   answers = { action: 0, time: 2, ... }  値は選択肢のindex
+   answers[id]    = 選択肢のindex(「その他」は choices.length)
+   customText[id] = 「その他」の自由入力
    ===================================================== */
 let answers = {};
+let customText = {};
 let lastChangedId = null; // 直近で変更された質問(ハイライト用)
+
+const isOther = (q) => answers[q.id] === q.choices.length;
+// 回答済み判定(「その他」は入力が空なら未回答扱い)
+const isAnswered = (q) => answers[q.id] !== undefined && (!isOther(q) || (customText[q.id] || "").trim() !== "");
 
 /* =====================================================
    3. プロンプト生成(独立した関数)
-   回答済みの質問ごとに1行の文章を返し、
-   ベース部分 + 回答部分 を組み立てる
    ===================================================== */
-function buildPromptParts(answers) {
+function answerSentence(q) {
+  if (isOther(q)) return q.otherLead.replace("{text}", customText[q.id].trim()) + q.otherReflect;
+  const ch = q.choices[answers[q.id]];
+  return q.lead.replace("{label}", ch.label) + ch.reflect;
+}
+function buildPromptParts() {
   const base = BASE_PROMPT.map(text => ({ kind: "base", text }));
-  const added = QUESTIONS
-    .filter(q => answers[q.id] !== undefined)
-    .map(q => ({ kind: "answer", id: q.id, text: q.choices[answers[q.id]].prompt }));
+  const added = QUESTIONS.filter(isAnswered).map(q => ({ kind: "answer", id: q.id, text: answerSentence(q) }));
   return [...base, ...added];
 }
-// コピー用の文字列(画面表示と同じ内容)
-function buildPromptText(answers) {
-  return buildPromptParts(answers).map(p => p.text).join("\n");
+function buildPromptText() {
+  return buildPromptParts().map(p => p.text).join("\n");
 }
 
 /* =====================================================
@@ -242,7 +302,18 @@ const $promptView = document.getElementById("promptView");
 const $copyBtn = document.getElementById("copyBtn");
 const $hint = document.getElementById("hint");
 
-// 質問エリア(最初に1回だけ作る。選択状態は renderState で反映)
+function makeChoiceButton(icon, label, hint, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "choice";
+  b.setAttribute("aria-pressed", "false");
+  b.innerHTML = '<span class="em"></span><span class="tx"><span class="lb"></span></span>';
+  b.querySelector(".em").textContent = icon;
+  b.querySelector(".lb").textContent = label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
 function renderQuestions() {
   $questions.innerHTML = "";
   QUESTIONS.forEach((q, qi) => {
@@ -257,39 +328,39 @@ function renderQuestions() {
 
     const wrap = document.createElement("div");
     wrap.className = "choices";
-    q.choices.forEach((c, ci) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "choice";
-      b.textContent = c.label;
-      b.setAttribute("aria-pressed", "false");
-      b.addEventListener("click", () => selectChoice(q.id, ci));
-      wrap.appendChild(b);
-    });
+    q.choices.forEach((ch, ci) => wrap.appendChild(makeChoiceButton(ch.icon, ch.label, ch.hint, () => selectChoice(q.id, ci))));
+    // 最後に「その他」ボタン
+    wrap.appendChild(makeChoiceButton("✏️", q.otherLabel, q.otherHint, () => selectChoice(q.id, q.choices.length)));
     sec.appendChild(wrap);
+
+    // 「その他」用の自由入力欄
+    const ow = document.createElement("div");
+    ow.className = "other-wrap";
+    ow.innerHTML = '<label>自由に入力してください（そのままプロンプトに反映されます）</label><input type="text" maxlength="60">';
+    const input = ow.querySelector("input");
+    input.placeholder = q.otherPlaceholder;
+    input.addEventListener("input", () => { customText[q.id] = input.value; lastChangedId = q.id; renderState(); });
+    sec.appendChild(ow);
+
     $questions.appendChild(sec);
   });
 }
 
 // 選択状態・進捗・プロンプト・ボタンをまとめて同期する
 function renderState() {
-  // 選択ボタンの見た目
   QUESTIONS.forEach(q => {
     const sec = document.getElementById("q-" + q.id);
-    sec.classList.toggle("done", answers[q.id] !== undefined);
-    sec.querySelectorAll(".choice").forEach((btn, i) => {
-      btn.setAttribute("aria-pressed", String(answers[q.id] === i));
-    });
+    sec.classList.toggle("done", isAnswered(q));
+    sec.querySelectorAll(".choice").forEach((btn, i) => btn.setAttribute("aria-pressed", String(answers[q.id] === i)));
+    sec.querySelector(".other-wrap").classList.toggle("show", isOther(q));
   });
 
-  // 進捗
-  const count = Object.keys(answers).length;
+  const count = QUESTIONS.filter(isAnswered).length;
   document.getElementById("progressText").textContent = `${count} / ${QUESTIONS.length} 回答済み`;
   document.getElementById("progressBar").style.width = (count / QUESTIONS.length * 100) + "%";
 
-  // プロンプト表示
   $promptView.innerHTML = "";
-  buildPromptParts(answers).forEach(p => {
+  buildPromptParts().forEach(p => {
     const div = document.createElement("span");
     div.className = "line " + p.kind;
     if (p.id && p.id === lastChangedId) div.classList.add("flash");
@@ -299,11 +370,14 @@ function renderState() {
   const cur = document.createElement("span");
   cur.className = "cursor";
   $promptView.appendChild(cur);
-  // 変更された行までスクロール
+  // 追加された行が見えるよう、プロンプト欄の中だけをスクロール(ページ自体は動かさない)
   const flashed = $promptView.querySelector(".flash");
-  if (flashed) flashed.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (flashed) {
+    const r = flashed.getBoundingClientRect(), box = $promptView.getBoundingClientRect();
+    if (r.bottom > box.bottom) $promptView.scrollTop += r.bottom - box.bottom + 12;
+    else if (r.top < box.top) $promptView.scrollTop -= box.top - r.top + 12;
+  }
 
-  // コピーボタン(全問回答するまで無効)
   const remain = QUESTIONS.length - count;
   $copyBtn.disabled = remain > 0;
   $hint.textContent = remain > 0 ? `あと${remain}問に答えるとコピーできます` : "完成！コピーしてCopilotに貼り付けてください";
@@ -316,11 +390,16 @@ function selectChoice(qid, index) {
   answers[qid] = index;
   lastChangedId = qid;
   renderState();
+  // 「その他」を選んだら入力欄にフォーカス
+  const q = QUESTIONS.find(x => x.id === qid);
+  if (index === q.choices.length) document.querySelector(`#q-${qid} input`).focus({ preventScroll: true });
 }
 
 function resetAll() {
   answers = {};
+  customText = {};
   lastChangedId = null;
+  document.querySelectorAll(".other-wrap input").forEach(i => i.value = "");
   renderState();
   window.scrollTo({ top: 0, behavior: "smooth" });
   showToast("最初からやり直せます");
@@ -328,7 +407,7 @@ function resetAll() {
 
 async function copyPrompt() {
   if ($copyBtn.disabled) return;
-  const text = buildPromptText(answers);
+  const text = buildPromptText();
   try {
     await navigator.clipboard.writeText(text);
   } catch (e) {
